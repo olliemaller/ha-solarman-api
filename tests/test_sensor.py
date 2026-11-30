@@ -260,12 +260,39 @@ async def test_all_sensors_created_without_a_first_reading() -> None:
     assert keys == {d.key for d in SENSORS_BY_DEVICE_TYPE["INVERTER"]}
 
 
-async def test_micro_inverter_gets_inverter_sensors() -> None:
-    """Micro inverters (MI + MW3 logger) used to get no entities at all."""
+# currentData keys of a Deye 2 kW micro inverter (deviceType MICRO_INVERTER),
+# as reported in norberttech/ha-solarman-api#10
+MICRO_INVERTER_KEYS = (
+    "SN1 DEV_TYP1 P_r1 SYSTIM1 COMM_PTC_v1 DC_M_F_V DC_S_F_V AC_VER "
+    "DV1 DV2 DV3 DV4 DC1 DC2 DC3 DC4 DP1 DP2 DP3 DP4 AV1 AC1 APo_t1 "
+    "Et_ge0 Et_ge1 Et_ge2 Et_ge3 Et_ge4 Etdy_ge0 Etdy_ge1 Etdy_ge2 Etdy_ge3 "
+    "Etdy_ge4 AF1 ST_PG1 AC_RDT_T1 MICROINV_port1 MICROINV_port2 "
+    "MICROINV_port3 MICROINV_port4 NOMP NOP"
+).split()
+
+
+async def test_micro_inverter_gets_its_own_sensors() -> None:
+    """Micro inverters used to get no entities, and the inverter profile
+    misses their AC power (APo_t1) and per-port readings."""
     keys = await _created_keys(
-        "MICRO_INVERTER", {"_collectionTime": 1, "DP1": "120", "Etdy_ge1": "1.2"}
+        "MICRO_INVERTER",
+        {"_collectionTime": 1, **dict.fromkeys(MICRO_INVERTER_KEYS, "1")},
     )
-    assert keys == {"DP1", "Etdy_ge1"}
+    assert keys == {
+        "Et_ge0",
+        "Etdy_ge0",
+        "APo_t1",
+        *(
+            f"{prefix}{port}"
+            for prefix in ("DP", "DV", "DC", "Et_ge", "Etdy_ge")
+            for port in range(1, 5)
+        ),
+        "AV1",
+        "AC1",
+        "AF1",
+        "ST_PG1",
+        "AC_RDT_T1",
+    }
 
 
 def test_home_consumption_falls_back_to_load_power_loc() -> None:

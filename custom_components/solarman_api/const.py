@@ -39,7 +39,7 @@ CONF_APP_ID: Final = "app_id"
 CONF_APP_SECRET: Final = "app_secret"
 CONF_UPDATE_INTERVAL: Final = "update_interval_minutes"
 
-DeviceTypeLiteral = Literal["INVERTER", "BATTERY", "COLLECTOR"]
+DeviceTypeLiteral = Literal["INVERTER", "MICRO_INVERTER", "BATTERY", "COLLECTOR"]
 
 # Lifetime cumulative energy counters. Solarman occasionally returns 0 for
 # these when the inverter is briefly offline — dropping those 0 readings in
@@ -47,7 +47,19 @@ DeviceTypeLiteral = Literal["INVERTER", "BATTERY", "COLLECTOR"]
 # recorder from treating the dip as a TOTAL_INCREASING reset and producing
 # spurious negative bars in the Energy dashboard.
 LIFETIME_CUMULATIVE_KEYS: Final[frozenset[str]] = frozenset(
-    {"Et_ge0", "t_gc1", "Et_pu1", "Et_use1", "t_cg_n1", "t_dcg_n1"}
+    {
+        "Et_ge0",
+        # Per-port production of micro inverters
+        "Et_ge1",
+        "Et_ge2",
+        "Et_ge3",
+        "Et_ge4",
+        "t_gc1",
+        "Et_pu1",
+        "Et_use1",
+        "t_cg_n1",
+        "t_dcg_n1",
+    }
 )
 
 # Prefix marking a sensor as computed from the energy-balance equation
@@ -539,11 +551,121 @@ BATTERY_SENSORS: Final[tuple[SolarmanSensorDescription, ...]] = (
 )
 
 
+# Micro inverters (MI with an MW3 logger) report their own key set: AC power
+# as APo_t1 instead of T_AC_OP, today's production as Etdy_ge0 (Etdy_ge1 is
+# port 1 only), and voltage, current, power and production per port.
+MICRO_INVERTER_SENSORS: Final[tuple[SolarmanSensorDescription, ...]] = (
+    SolarmanSensorDescription(
+        key="Et_ge0",
+        translation_key="solar_production_total",
+        name="Solar production total",
+        device_type="MICRO_INVERTER",
+        **_ENERGY_KWH_TOTAL,
+    ),
+    SolarmanSensorDescription(
+        key="Etdy_ge0",
+        translation_key="solar_production_today",
+        name="Solar production today",
+        device_type="MICRO_INVERTER",
+        **_ENERGY_KWH_TOTAL,
+    ),
+    SolarmanSensorDescription(
+        key="APo_t1",
+        translation_key="ac_output_power",
+        name="AC output power",
+        device_type="MICRO_INVERTER",
+        **_POWER_W,
+    ),
+    *(
+        description
+        for port in range(1, 5)
+        for description in (
+            SolarmanSensorDescription(
+                key=f"DP{port}",
+                translation_key=f"pv{port}_power",
+                name=f"PV{port} power",
+                device_type="MICRO_INVERTER",
+                **_POWER_W,
+            ),
+            SolarmanSensorDescription(
+                key=f"DV{port}",
+                translation_key=f"pv{port}_voltage",
+                name=f"PV{port} voltage",
+                device_type="MICRO_INVERTER",
+                entity_category=EntityCategory.DIAGNOSTIC,
+                **_VOLTAGE_V,
+            ),
+            SolarmanSensorDescription(
+                key=f"DC{port}",
+                translation_key=f"pv{port}_current",
+                name=f"PV{port} current",
+                device_type="MICRO_INVERTER",
+                entity_category=EntityCategory.DIAGNOSTIC,
+                **_CURRENT_A,
+            ),
+            SolarmanSensorDescription(
+                key=f"Et_ge{port}",
+                translation_key=f"pv{port}_production_total",
+                name=f"PV{port} production total",
+                device_type="MICRO_INVERTER",
+                **_ENERGY_KWH_TOTAL,
+            ),
+            SolarmanSensorDescription(
+                key=f"Etdy_ge{port}",
+                translation_key=f"pv{port}_production_today",
+                name=f"PV{port} production today",
+                device_type="MICRO_INVERTER",
+                **_ENERGY_KWH_TOTAL,
+            ),
+        )
+    ),
+    SolarmanSensorDescription(
+        key="AV1",
+        translation_key="ac_voltage",
+        name="AC voltage",
+        device_type="MICRO_INVERTER",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        **_VOLTAGE_V,
+    ),
+    SolarmanSensorDescription(
+        key="AC1",
+        translation_key="ac_current",
+        name="AC current",
+        device_type="MICRO_INVERTER",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        **_CURRENT_A,
+    ),
+    SolarmanSensorDescription(
+        key="AF1",
+        translation_key="ac_frequency",
+        name="AC frequency",
+        device_type="MICRO_INVERTER",
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+    ),
+    SolarmanSensorDescription(
+        key="ST_PG1",
+        translation_key="grid_status",
+        name="Grid status",
+        device_type="MICRO_INVERTER",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SolarmanSensorDescription(
+        key="AC_RDT_T1",
+        translation_key="radiator_temperature",
+        name="Radiator temperature",
+        device_type="MICRO_INVERTER",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        **_TEMPERATURE_C,
+    ),
+)
+
+
 SENSORS_BY_DEVICE_TYPE: Final[dict[str, tuple[SolarmanSensorDescription, ...]]] = {
     "INVERTER": INVERTER_SENSORS,
-    # Micro inverters (MI with an MW3 logger) report the same kind of
-    # production keys as string inverters
-    "MICRO_INVERTER": INVERTER_SENSORS,
+    "MICRO_INVERTER": MICRO_INVERTER_SENSORS,
     "BATTERY": BATTERY_SENSORS,
 }
 
